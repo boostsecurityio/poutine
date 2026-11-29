@@ -90,16 +90,42 @@ results contains poutine.finding(rule, pkg.purl, {
 	is_debug_enabled(var)
 }
 
+# Azure Pipelines variable names and boolean values are case-insensitive.
+_azure_debug_vars(variables) := {name |
+	some name, value in variables.map
+	lower(name) == "system.debug"
+	lower(value) == "true"
+}
+
 results contains poutine.finding(rule, pkg.purl, {
 	"path": pipeline.path,
 	"job": "",
 	"step": "1",
-	"details": key,
+	"details": name,
 	"line": 0,
 }) if {
 	pkg := input.packages[_]
 	pipeline := pkg.azure_pipelines[_]
-	pipeline.variables.map[key]
-	key == "system.debug"
-	pipeline.variables.map[key] == "true"
+	some name in _azure_debug_vars(pipeline.variables)
+}
+
+results contains poutine.finding(rule, pkg.purl, {
+	"path": pipeline.path,
+	"details": sprintf("%s (stage %s)", [name, stage.stage]),
+}) if {
+	pkg := input.packages[_]
+	pipeline := pkg.azure_pipelines[_]
+	stage := pipeline.stages[_]
+	some name in _azure_debug_vars(stage.variables)
+}
+
+results contains poutine.finding(rule, pkg.purl, {
+	"path": pipeline.path,
+	"job": job.job,
+	"details": name,
+}) if {
+	pkg := input.packages[_]
+	pipeline := pkg.azure_pipelines[_]
+	job := pipeline.stages[_].jobs[_]
+	some name in _azure_debug_vars(job.variables)
 }
