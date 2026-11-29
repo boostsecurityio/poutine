@@ -70,7 +70,7 @@ job_name:
 ```
 ### Azure DevOps
 
-In the pipeline file, remove the `system.debug` variable in the `variables` definition or set to false.
+In the pipeline file, remove the `system.debug` variable from the pipeline, stage and job `variables` definitions or set it to false. Variable names are case-insensitive, so `System.Debug` is the same variable.
 
 #### Recommended
 ```yaml
