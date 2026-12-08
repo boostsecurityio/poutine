@@ -1,0 +1,19 @@
+variables:
+  System.Debug: True
+
+stages:
+- stage: build
+  variables:
+    SYSTEM.DEBUG: 'true'
+  jobs:
+  - job: compile
+    variables:
+    - name: system.debug
+      value: 'TRUE'
+    steps:
+    - script: echo compile
+  - job: quiet
+    variables:
+      system.debug: false
+    steps:
+    - script: echo quiet

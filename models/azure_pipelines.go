@@ -20,14 +20,16 @@ func (o AzurePipeline) IsValid() bool {
 
 // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/stages-stage?view=azure-pipelines
 type AzureStage struct {
-	Stage string     `json:"stage"`
-	Jobs  []AzureJob `json:"jobs"`
+	Stage     string                 `json:"stage"`
+	Jobs      []AzureJob             `json:"jobs"`
+	Variables AzurePipelineVariables `json:"variables"`
 }
 
 // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/jobs-job?view=azure-pipelines
 type AzureJob struct {
-	Job   string      `json:"job"`
-	Steps []AzureStep `json:"steps"`
+	Job       string                 `json:"job"`
+	Steps     []AzureStep            `json:"steps"`
+	Variables AzurePipelineVariables `json:"variables"`
 }
 
 // https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/steps?view=azure-pipelines
@@ -69,12 +71,16 @@ func (o *AzurePipeline) UnmarshalYAML(node *yaml.Node) error {
 		if err := node.Decode(&stage); err != nil {
 			return err
 		}
+		// Implicit stage: its variables are the pipeline's, already in p.Variables.
+		stage.Variables = AzurePipelineVariables{}
 
 		if len(stage.Jobs) == 0 {
 			job := AzureJob{}
 			if err := node.Decode(&job); err != nil {
 				return err
 			}
+			// Implicit job: same as above.
+			job.Variables = AzurePipelineVariables{}
 
 			stage.Jobs = append(stage.Jobs, job)
 		}
