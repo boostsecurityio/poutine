@@ -281,7 +281,7 @@ This is useful for one-time analysis or when you want to temporarily ignore spec
 
 `poutine` can be integrated with AI coding assistants like Claude Code, Gemini, etc. through the Model Context Protocol (MCP). This allows AI assistants to analyze repositories and validate CI/CD pipelines directly from your development environment.
 
-For detailed setup instructions for your specific AI coding tool, see the [MCP Integration Guide](MCP_INTEGRATION.md).
+Each MCP server uses the SCM provider and base URL set at startup. It reads `GH_TOKEN` for GitHub and `GL_TOKEN` for GitLab unless you supply `--token`. See the [MCP Integration Guide](MCP_INTEGRATION.md) for setup instructions.
 
 ## Building from source
 

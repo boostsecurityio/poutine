@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/boostsecurityio/poutine/models"
+	scm_domain "github.com/boostsecurityio/poutine/providers/scm/domain"
 	gogit "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
@@ -31,6 +32,9 @@ func init() {
 	// to support concurrent cloning of many repos from the same host.
 	httpTransport := gogithttp.NewTransport(&gogithttp.TransportOptions{
 		Client: &http.Client{
+			// go-git can reuse the redirected endpoint for subsequent requests,
+			// so dropping a credential header on a redirect is insufficient.
+			CheckRedirect: scm_domain.CheckSameOriginRedirect,
 			Transport: &http.Transport{
 				MaxIdleConns:        100,
 				MaxConnsPerHost:     20,

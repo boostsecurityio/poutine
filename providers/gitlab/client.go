@@ -202,6 +202,7 @@ func NewClient(ctx context.Context, baseUrl string, token string) (*Client, erro
 	if err != nil {
 		return nil, fmt.Errorf("failed to create gitlab client: %w", err)
 	}
+	gitlabClient.HTTPClient().CheckRedirect = scm_domain.CheckSameOriginRedirect
 	return &Client{
 		Token:  token,
 		client: gitlabClient,
