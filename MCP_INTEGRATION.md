@@ -41,12 +41,24 @@ Add the following configuration to your MCP-compatible AI coding assistant:
     "command": "poutine",
     "args": [
       "mcp-server"
-    ],
+    ]
   }
 }
 ```
 
 **Note**: The Poutine MCP server will automatically pick up the `GH_TOKEN` environment variable from your shell session. Make sure you've set it (see Prerequisites) before launching your AI coding assistant.
+
+### Configure GitLab or a self-hosted instance
+
+Each MCP server uses one SCM provider and base URL for all remote scans. The default is GitHub.com with `GH_TOKEN`. To use GitLab.com, set `GL_TOKEN` in the server's environment and launch `poutine mcp-server --scm gitlab`.
+
+For a self-hosted instance, add `--scm-base-url` to the server's launch arguments. For example, launch a self-hosted GitLab server with `GL_TOKEN` set to a token for that instance.
+
+```bash
+poutine mcp-server --scm gitlab --scm-base-url https://gitlab.example.com
+```
+
+Use a separate MCP server entry for each provider or instance you want to scan. If an older MCP client supplies `scm_provider` or `scm_base_url` in a tool call, the values must match the server's launch configuration.
 
 ## Available MCP Tools
 
@@ -57,8 +69,6 @@ Scan all repositories in a GitHub/GitLab organization.
 
 **Parameters:**
 - `org` (required): Organization name
-- `scm_provider` (optional): "github" or "gitlab" (default: "github")
-- `scm_base_url` (optional): Base URL for self-hosted instances
 - `threads` (optional): Number of parallel threads (default: 2)
 - `ignore_forks` (optional): Skip forked repositories (default: false)
 
@@ -67,8 +77,6 @@ Scan a specific repository.
 
 **Parameters:**
 - `repo` (required): Repository name in format "org/repo"
-- `scm_provider` (optional): "github" or "gitlab" (default: "github")
-- `scm_base_url` (optional): Base URL for self-hosted instances
 - `ref` (optional): Git branch or commit to analyze (default: "HEAD")
 
 ### `analyze_local`
@@ -82,8 +90,6 @@ Scan repository branches for `pull_request_target` vulnerabilities.
 
 **Parameters:**
 - `repo` (required): Repository name in format "org/repo"
-- `scm_provider` (optional): "github" or "gitlab" (default: "github")
-- `scm_base_url` (optional): Base URL for self-hosted instances
 - `threads` (optional): Number of parallel threads (default: 5)
 - `expand` (optional): Expand output to full format (default: false)
 - `regex` (optional): Regex pattern for workflow matching (default: "pull_request_target")

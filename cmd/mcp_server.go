@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 
@@ -13,12 +14,13 @@ import (
 	"github.com/boostsecurityio/poutine/opa"
 	"github.com/boostsecurityio/poutine/providers/gitops"
 	"github.com/boostsecurityio/poutine/providers/local"
+	"github.com/boostsecurityio/poutine/providers/scm"
+	scm_domain "github.com/boostsecurityio/poutine/providers/scm/domain"
 	"github.com/boostsecurityio/poutine/results"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 // mcpAnalysisResponse provides a lightweight response for MCP tools
@@ -49,15 +51,15 @@ The server communicates via JSON-RPC over stdio and provides these tools:
 - analyze_repo_stale_branches: Analyze stale branches for pull_request_target vulnerabilities
 - analyze_manifest: Analyze CI/CD pipeline manifests for security issues with actionable recommendations (ideal for agents generating secure pipelines)
 
-Parameters that must be provided for each tool call:
+Parameters for remote analysis tool calls:
 - org/repo: Organization or repository name
-- scm_provider: SCM platform (github, gitlab) - optional, defaults to github
-- scm_base_url: Base URL for self-hosted SCM - optional
 - threads: Number of parallel analysis threads - optional, defaults to 2
 - ignore_forks: Whether to ignore forked repositories - optional, defaults to false
 - ref: Git reference to analyze for repos - optional, defaults to HEAD
 
-The SCM access token should be provided via the --token flag or GH_TOKEN/GL_TOKEN environment variable.`,
+Remote tools use the SCM provider and base URL configured at server startup
+with --scm and --scm-base-url. Provide credentials with --token or set GH_TOKEN
+for GitHub and GL_TOKEN for GitLab.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		return startMCPServer(ctx)
@@ -65,6 +67,11 @@ The SCM access token should be provided via the --token flag or GH_TOKEN/GL_TOKE
 }
 
 func startMCPServer(ctx context.Context) error {
+	scmConfig, err := newMCPSCMConfig(ScmProvider, ScmBaseURL.String(), Token)
+	if err != nil {
+		return err
+	}
+
 	Format = "noop"
 
 	// Create default config with global allowedRules applied
@@ -95,13 +102,6 @@ func startMCPServer(ctx context.Context) error {
 			mcp.Required(),
 			mcp.Description("Organization name to analyze"),
 		),
-		mcp.WithString("scm_provider",
-			mcp.Description("SCM platform (github, gitlab)"),
-			mcp.Enum("github", "gitlab"),
-		),
-		mcp.WithString("scm_base_url",
-			mcp.Description("Base URL of self-hosted SCM instance (optional)"),
-		),
 		mcp.WithNumber("threads",
 			mcp.Description("Number of parallel threads for analysis"),
 		),
@@ -126,13 +126,6 @@ func startMCPServer(ctx context.Context) error {
 			mcp.Required(),
 			mcp.Description("Repository name in format 'org/repo'"),
 		),
-		mcp.WithString("scm_provider",
-			mcp.Description("SCM platform (github, gitlab)"),
-			mcp.Enum("github", "gitlab"),
-		),
-		mcp.WithString("scm_base_url",
-			mcp.Description("Base URL of self-hosted SCM instance (optional)"),
-		),
 		mcp.WithString("ref",
 			mcp.Description("Commit or branch to analyze"),
 		),
@@ -153,13 +146,6 @@ func startMCPServer(ctx context.Context) error {
 		mcp.WithString("repo",
 			mcp.Required(),
 			mcp.Description("Repository name in format 'org/repo'"),
-		),
-		mcp.WithString("scm_provider",
-			mcp.Description("SCM platform (github, gitlab)"),
-			mcp.Enum("github", "gitlab"),
-		),
-		mcp.WithString("scm_base_url",
-			mcp.Description("Base URL of self-hosted SCM instance (optional)"),
 		),
 		mcp.WithNumber("threads",
 			mcp.Description("Number of parallel threads for analysis"),
@@ -286,16 +272,16 @@ Remember: This tool exists to prevent security vulnerabilities in generated code
 
 	// Add tool handlers
 	s.AddTool(analyzeOrgTool, func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		return handleAnalyzeOrg(ctx, request, &mcpDefaultConfig)
+		return handleAnalyzeOrg(ctx, request, &mcpDefaultConfig, scmConfig)
 	})
 	s.AddTool(analyzeRepoTool, func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		return handleAnalyzeRepo(ctx, request, &mcpDefaultConfig)
+		return handleAnalyzeRepo(ctx, request, &mcpDefaultConfig, scmConfig)
 	})
 	s.AddTool(analyzeLocalTool, func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return handleAnalyzeLocal(ctx, request, opaClient, &mcpDefaultConfig)
 	})
 	s.AddTool(analyzeStaleBranchesTool, func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		return handleAnalyzeStaleBranches(ctx, request, &mcpDefaultConfig)
+		return handleAnalyzeStaleBranches(ctx, request, &mcpDefaultConfig, scmConfig)
 	})
 	s.AddTool(analyzeManifestTool, func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return handleAnalyzeManifest(ctx, request, manifestAnalyzer)
@@ -312,19 +298,62 @@ Remember: This tool exists to prevent security vulnerabilities in generated code
 	return nil
 }
 
-func handleAnalyzeOrg(ctx context.Context, request mcp.CallToolRequest, defaultConfig *models.Config) (*mcp.CallToolResult, error) {
-	token := viper.GetString("token")
+type mcpSCMConfig struct {
+	provider string
+	baseURL  string
+	token    string
+	tokenEnv string
+}
+
+func newMCPSCMConfig(provider, baseURL, token string) (mcpSCMConfig, error) {
+	var defaultBaseURL, tokenEnv string
+	switch provider {
+	case scm.GitHub:
+		defaultBaseURL, tokenEnv = scm_domain.DefaultGitHubDomain, "GH_TOKEN"
+	case scm.GitLab:
+		defaultBaseURL, tokenEnv = scm_domain.DefaultGitLabDomain, "GL_TOKEN"
+	default:
+		return mcpSCMConfig{}, fmt.Errorf("unsupported MCP SCM provider %q, use --scm github or --scm gitlab", provider)
+	}
+	if baseURL == "" {
+		baseURL = defaultBaseURL
+	}
 	if token == "" {
-		return mcp.NewToolResultError("SCM access token is required. Please provide it via --token flag or GH_TOKEN/GL_TOKEN environment variable"), nil
+		token = os.Getenv(tokenEnv)
+	}
+	return mcpSCMConfig{provider: provider, baseURL: baseURL, token: token, tokenEnv: tokenEnv}, nil
+}
+
+func (c mcpSCMConfig) newAnalyzer(ctx context.Context, request mcp.CallToolRequest, command string, cfg *models.Config) (*analyze.Analyzer, error) {
+	// Legacy destination arguments can only confirm the startup configuration.
+	args := request.GetArguments()
+	if value, supplied := args["scm_provider"]; supplied && value != "" && value != c.provider {
+		return nil, fmt.Errorf("scm_provider must match the MCP server's --scm setting")
+	}
+	if value, supplied := args["scm_base_url"]; supplied {
+		baseURL, ok := value.(string)
+		var domain scm_domain.ScmBaseDomain
+		if !ok || domain.Set(baseURL) != nil || (baseURL != "" && domain.String() != c.baseURL) {
+			return nil, fmt.Errorf("scm_base_url must match the MCP server's --scm-base-url setting")
+		}
+	}
+	if c.token == "" {
+		return nil, fmt.Errorf("SCM access token is required. Set %s or provide --token at server startup", c.tokenEnv)
 	}
 
+	analyzer, err := GetAnalyzerWithConfig(ctx, command, c.provider, c.baseURL, c.token, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create analyzer: %w", err)
+	}
+	return analyzer, nil
+}
+
+func handleAnalyzeOrg(ctx context.Context, request mcp.CallToolRequest, defaultConfig *models.Config, scmConfig mcpSCMConfig) (*mcp.CallToolResult, error) {
 	org, err := request.RequireString("org")
 	if err != nil {
 		return mcp.NewToolResultError("org parameter is required"), nil
 	}
 
-	scmProvider := request.GetString("scm_provider", "github")
-	scmBaseURLStr := request.GetString("scm_base_url", "")
 	threads := int(request.GetFloat("threads", 2))
 	ignoreForks := request.GetBool("ignore_forks", false)
 	allowedRulesParam := request.GetStringSlice("allowed_rules", []string{})
@@ -335,9 +364,9 @@ func handleAnalyzeOrg(ctx context.Context, request mcp.CallToolRequest, defaultC
 		requestConfig.AllowedRules = allowedRulesParam
 	}
 
-	analyzer, err := GetAnalyzerWithConfig(ctx, "analyze_org", scmProvider, scmBaseURLStr, token, &requestConfig)
+	analyzer, err := scmConfig.newAnalyzer(ctx, request, "analyze_org", &requestConfig)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to create analyzer: %v", err)), nil
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	analysisResults, err := analyzer.AnalyzeOrg(ctx, org, &threads)
@@ -367,19 +396,12 @@ func handleAnalyzeOrg(ctx context.Context, request mcp.CallToolRequest, defaultC
 	return mcp.NewToolResultText(string(resultData)), nil
 }
 
-func handleAnalyzeRepo(ctx context.Context, request mcp.CallToolRequest, defaultConfig *models.Config) (*mcp.CallToolResult, error) {
-	token := viper.GetString("token")
-	if token == "" {
-		return mcp.NewToolResultError("SCM access token is required. Please provide it via --token flag or GH_TOKEN/GL_TOKEN environment variable"), nil
-	}
-
+func handleAnalyzeRepo(ctx context.Context, request mcp.CallToolRequest, defaultConfig *models.Config, scmConfig mcpSCMConfig) (*mcp.CallToolResult, error) {
 	repo, err := request.RequireString("repo")
 	if err != nil {
 		return mcp.NewToolResultError("repo parameter is required"), nil
 	}
 
-	scmProvider := request.GetString("scm_provider", "github")
-	scmBaseURLStr := request.GetString("scm_base_url", "")
 	ref := request.GetString("ref", "HEAD")
 	allowedRulesParam := request.GetStringSlice("allowed_rules", []string{})
 
@@ -388,9 +410,9 @@ func handleAnalyzeRepo(ctx context.Context, request mcp.CallToolRequest, default
 		requestConfig.AllowedRules = allowedRulesParam
 	}
 
-	analyzer, err := GetAnalyzerWithConfig(ctx, "analyze_repo", scmProvider, scmBaseURLStr, token, &requestConfig)
+	analyzer, err := scmConfig.newAnalyzer(ctx, request, "analyze_repo", &requestConfig)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to create analyzer: %v", err)), nil
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	analysisResults, err := analyzer.AnalyzeRepo(ctx, repo, ref)
@@ -476,19 +498,12 @@ func handleAnalyzeLocal(ctx context.Context, request mcp.CallToolRequest, opaCli
 	return mcp.NewToolResultText(string(resultData)), nil
 }
 
-func handleAnalyzeStaleBranches(ctx context.Context, request mcp.CallToolRequest, defaultConfig *models.Config) (*mcp.CallToolResult, error) {
-	token := viper.GetString("token")
-	if token == "" {
-		return mcp.NewToolResultError("SCM access token is required. Please provide it via --token flag or GH_TOKEN/GL_TOKEN environment variable"), nil
-	}
-
+func handleAnalyzeStaleBranches(ctx context.Context, request mcp.CallToolRequest, defaultConfig *models.Config, scmConfig mcpSCMConfig) (*mcp.CallToolResult, error) {
 	repo, err := request.RequireString("repo")
 	if err != nil {
 		return mcp.NewToolResultError("repo parameter is required"), nil
 	}
 
-	scmProvider := request.GetString("scm_provider", "github")
-	scmBaseURLStr := request.GetString("scm_base_url", "")
 	threads := int(request.GetFloat("threads", 5))
 	expand := request.GetBool("expand", false)
 	regexStr := request.GetString("regex", "pull_request_target")
@@ -505,9 +520,9 @@ func handleAnalyzeStaleBranches(ctx context.Context, request mcp.CallToolRequest
 		requestConfig.AllowedRules = allowedRulesParam
 	}
 
-	analyzer, err := GetAnalyzerWithConfig(ctx, "analyze_repo_stale_branches", scmProvider, scmBaseURLStr, token, &requestConfig)
+	analyzer, err := scmConfig.newAnalyzer(ctx, request, "analyze_repo_stale_branches", &requestConfig)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("failed to create analyzer: %v", err)), nil
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	analysisResults, err := analyzer.AnalyzeStaleBranches(ctx, repo, &threads, &expand, reg)
@@ -589,5 +604,5 @@ func handleAnalyzeManifest(ctx context.Context, request mcp.CallToolRequest, ana
 func init() {
 	RootCmd.AddCommand(mcpServerCmd)
 
-	mcpServerCmd.Flags().StringVarP(&Token, "token", "t", "", "SCM access token (env: GH_TOKEN)")
+	mcpServerCmd.Flags().StringVarP(&Token, "token", "t", "", "SCM access token (env: GH_TOKEN for GitHub, GL_TOKEN for GitLab)")
 }

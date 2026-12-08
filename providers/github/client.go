@@ -224,9 +224,11 @@ func NewClient(ctx context.Context, token string, domain string) (*Client, error
 	if err != nil {
 		return nil, err
 	}
+	rateLimiter.CheckRedirect = scm_domain.CheckSameOriginRedirect
 
 	oauth2Client := http.Client{
-		Transport: &retryTransport{},
+		Transport:     &retryTransport{},
+		CheckRedirect: scm_domain.CheckSameOriginRedirect,
 	}
 	oauth2Context := context.WithValue(ctx, oauth2.HTTPClient, &oauth2Client)
 
