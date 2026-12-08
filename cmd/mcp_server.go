@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -328,13 +329,13 @@ func (c mcpSCMConfig) newAnalyzer(ctx context.Context, request mcp.CallToolReque
 	// Legacy destination arguments can only confirm the startup configuration.
 	args := request.GetArguments()
 	if value, supplied := args["scm_provider"]; supplied && value != "" && value != c.provider {
-		return nil, fmt.Errorf("scm_provider must match the MCP server's --scm setting")
+		return nil, errors.New("scm_provider must match the MCP server's --scm setting")
 	}
 	if value, supplied := args["scm_base_url"]; supplied {
 		baseURL, ok := value.(string)
 		var domain scm_domain.ScmBaseDomain
 		if !ok || domain.Set(baseURL) != nil || (baseURL != "" && domain.String() != c.baseURL) {
-			return nil, fmt.Errorf("scm_base_url must match the MCP server's --scm-base-url setting")
+			return nil, errors.New("scm_base_url must match the MCP server's --scm-base-url setting")
 		}
 	}
 	if c.token == "" {
