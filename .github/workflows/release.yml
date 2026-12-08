@@ -21,7 +21,7 @@ jobs:
       packages: write
       id-token: write
     steps:
-    - uses: step-security/harden-runner@v2.15.1
+    - uses: step-security/harden-runner@v2.16.0
       with:
         egress-policy: audit
     - uses: actions/checkout@v6.0.2
@@ -39,7 +39,7 @@ jobs:
         DOCKER_USERNAME: ${{ github.actor }}
         DOCKER_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
     - name: Run GoReleaser
-      uses: goreleaser/goreleaser-action@v7.0.0
+      uses: goreleaser/goreleaser-action@v7.2.1
       with:
         distribution: goreleaser
         version: ${{ env.GO_RELEASER_VERSION }} # Not pinnable by hash, nor does it verify its signature
