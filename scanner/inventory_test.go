@@ -489,6 +489,34 @@ func TestFindings(t *testing.T) {
 			},
 		},
 		{
+			RuleId: "debug_enabled",
+			Purl:   purl,
+			Meta: results.FindingMeta{
+				Path:    "azure-pipelines-5.yml",
+				Line:    0,
+				Job:     "",
+				Step:    "1",
+				Details: "System.Debug",
+			},
+		},
+		{
+			RuleId: "debug_enabled",
+			Purl:   purl,
+			Meta: results.FindingMeta{
+				Path:    "azure-pipelines-5.yml",
+				Details: "SYSTEM.DEBUG (stage build)",
+			},
+		},
+		{
+			RuleId: "debug_enabled",
+			Purl:   purl,
+			Meta: results.FindingMeta{
+				Path:    "azure-pipelines-5.yml",
+				Job:     "compile",
+				Details: "system.debug",
+			},
+		},
+		{
 			RuleId: "untrusted_checkout_exec",
 			Purl:   purl,
 			Meta: results.FindingMeta{
