@@ -180,6 +180,7 @@ type GithubActionsJobSecret struct {
 }
 
 type GithubActionsRunDefaults struct {
+	Shell            *string `json:"shell,omitempty" yaml:"shell"`
 	WorkingDirectory *string `json:"working_directory,omitempty" yaml:"working-directory"`
 }
 

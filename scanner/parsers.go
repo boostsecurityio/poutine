@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/boostsecurityio/poutine/models"
@@ -15,6 +16,7 @@ import (
 // compiled once at package init rather than per-parser-construction (which used
 // to recompile all five on every repo scan).
 var (
+	yamlErrorLinePattern         = regexp.MustCompile(`line (\d+)`)
 	githubActionsMetadataPattern = regexp.MustCompile(`(^|/)action\.ya?ml$`)
 	githubWorkflowPattern        = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 	azurePipelinesPattern        = regexp.MustCompile(`\.?azure-pipelines(-.+)?\.ya?ml$`)
@@ -55,6 +57,11 @@ func (p *GithubActionsMetadataParser) ParseFromMemory(data []byte, filePath stri
 	err := yaml.Unmarshal(data, &meta)
 	if err != nil {
 		log.Debug().Err(err).Str("file", filePath).Msg("failed to unmarshal YAML file")
+		line := 1
+		if match := yamlErrorLinePattern.FindStringSubmatch(err.Error()); len(match) > 1 {
+			line, _ = strconv.Atoi(match[1])
+		}
+		pkgInsights.WorkflowParseErrors = append(pkgInsights.WorkflowParseErrors, models.WorkflowParseError{Path: filePath, Reason: "yaml_decode_error", Message: err.Error(), Line: line})
 		return nil
 	}
 
@@ -63,6 +70,7 @@ func (p *GithubActionsMetadataParser) ParseFromMemory(data []byte, filePath stri
 		pkgInsights.GithubActionsMetadata = append(pkgInsights.GithubActionsMetadata, meta)
 	} else {
 		log.Debug().Str("file", filePath).Msg("invalid GitHub Actions metadata")
+		pkgInsights.WorkflowParseErrors = append(pkgInsights.WorkflowParseErrors, models.WorkflowParseError{Path: filePath, Name: meta.Name, Reason: "missing_action_runtime", Message: "Poutine could not find action runtime", Line: 1})
 	}
 
 	return nil
@@ -98,16 +106,26 @@ func (p *GithubActionWorkflowParser) Parse(filePath string, scanningPath string,
 
 func (p *GithubActionWorkflowParser) ParseFromMemory(data []byte, filePath string, pkgInsights *models.PackageInsights) error {
 	workflow := models.GithubActionsWorkflow{Path: filePath}
-	err := yaml.Unmarshal(data, &workflow)
-	if err != nil {
+	var reason, message string
+	line := 1
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
 		log.Debug().Err(err).Str("file", filePath).Msg("failed to unmarshal yaml file")
-		return nil
-	}
-
-	if workflow.IsValid() {
+		reason = "yaml_decode_error"
+		message = err.Error()
+		if match := yamlErrorLinePattern.FindStringSubmatch(message); len(match) > 1 {
+			line, _ = strconv.Atoi(match[1])
+		}
+	} else if workflow.IsValid() {
 		pkgInsights.GithubActionsWorkflows = append(pkgInsights.GithubActionsWorkflows, workflow)
 	} else {
 		log.Debug().Str("file", filePath).Msg("failed to parse github actions workflow")
+		reason = "missing_jobs_or_events"
+		message = "Poutine could not find workflow jobs or events"
+	}
+	if reason != "" {
+		pkgInsights.WorkflowParseErrors = append(pkgInsights.WorkflowParseErrors, models.WorkflowParseError{
+			Path: filePath, Name: workflow.Name, Reason: reason, Message: message, Line: line,
+		})
 	}
 
 	return nil

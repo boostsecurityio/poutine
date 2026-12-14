@@ -142,6 +142,13 @@ By default, `poutine` reaches out at most once every 24 hours to check whether a
 
 `poutine` supports custom Rego rules to extend its security scanning capabilities. You can write your own rules and include them at runtime.
 
+Library consumers receive optional rule-defined JSON in `FindingMeta.Data`
+(`meta.data`). Typed findings preserve this payload as `json.RawMessage`; the
+field is omitted when unset. It does not participate in finding fingerprints.
+
+`PackageInsights.WorkflowParseErrors` records GitHub Actions workflow and local
+action documents the parser could not decode or already considered invalid.
+
 #### Configuration
 
 Create a `.poutine.yml` configuration file in your current working directory, or keep it alongside your other GitHub metadata at `.github/poutine.yml` — both are auto-discovered. When both exist, `.poutine.yml` at the repo root wins. To use a custom path, pass the `--config` flag (which takes precedence over both):

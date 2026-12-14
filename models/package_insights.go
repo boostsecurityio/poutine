@@ -45,12 +45,21 @@ type PackageInsights struct {
 	BuildDependencies   []string `json:"build_dependencies"`
 
 	GithubActionsWorkflows []GithubActionsWorkflow `json:"github_actions_workflows"`
+	WorkflowParseErrors    []WorkflowParseError    `json:"workflow_parse_errors,omitempty"`
 	GithubActionsMetadata  []GithubActionsMetadata `json:"github_actions_metadata"`
 	GitlabciConfigs        []GitlabciConfig        `json:"gitlabci_configs"`
 	AzurePipelines         []AzurePipeline         `json:"azure_pipelines"`
 	PipelineAsCodeTekton   []PipelineAsCodeTekton  `json:"pipeline_as_code_tekton"`
 
 	FindingsResults results.FindingsResult `json:"-"`
+}
+
+type WorkflowParseError struct {
+	Message string `json:"message,omitempty"`
+	Line    int    `json:"line,omitempty"`
+	Path    string `json:"path"`
+	Name    string `json:"name,omitempty"`
+	Reason  string `json:"reason"`
 }
 
 func (p *PackageInsights) GetSourceGitRepoURI() string {
