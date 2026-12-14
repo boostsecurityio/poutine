@@ -18,6 +18,7 @@ import (
 	gogit "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/client"
 	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/go-git/go-git/v6/plumbing/protocol/packp"
 	"github.com/go-git/go-git/v6/plumbing/storer"
@@ -27,24 +28,17 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func init() {
-	// Override go-git's default HTTP transport with higher connection limits
-	// to support concurrent cloning of many repos from the same host.
-	httpTransport := gogithttp.NewTransport(&gogithttp.TransportOptions{
-		Client: &http.Client{
-			// go-git can reuse the redirected endpoint for subsequent requests,
-			// so dropping a credential header on a redirect is insufficient.
-			CheckRedirect: scm_domain.CheckSameOriginRedirect,
-			Transport: &http.Transport{
-				MaxIdleConns:        100,
-				MaxConnsPerHost:     20,
-				MaxIdleConnsPerHost: 20,
-				IdleConnTimeout:     90 * time.Second,
-			},
-		},
-	})
-	transport.Register("http", httpTransport)
-	transport.Register("https", httpTransport)
+// Share the connection pool across concurrent repository operations.
+var gitHTTPClient = &http.Client{
+	// go-git can reuse the redirected endpoint for subsequent requests,
+	// so dropping a credential header on a redirect is insufficient.
+	CheckRedirect: scm_domain.CheckSameOriginRedirect,
+	Transport: &http.Transport{
+		MaxIdleConns:        100,
+		MaxConnsPerHost:     20,
+		MaxIdleConnsPerHost: 20,
+		IdleConnTimeout:     90 * time.Second,
+	},
 }
 
 var ErrRepoNotReachable = errors.New("repo or ref not reachable")
@@ -90,14 +84,18 @@ func NewGitClient(_ *GitCommand) *GitClient {
 	return &GitClient{repos: make(map[string]*inMemRepo)}
 }
 
-func authForToken(token string) transport.AuthMethod {
-	if token == "" {
-		return nil
+func gitClientOptions(token string) []client.Option {
+	options := []client.Option{
+		client.WithHTTPClient(gitHTTPClient),
+		client.WithRedirectPolicy(client.FollowRedirects),
 	}
-	return &gogithttp.BasicAuth{
-		Username: "x-access-token",
-		Password: token,
+	if token != "" {
+		options = append(options, client.WithHTTPAuth(&gogithttp.BasicAuth{
+			Username: "x-access-token",
+			Password: token,
+		}))
 	}
+	return options
 }
 
 func (g *GitClient) getRepo(key string) (*inMemRepo, error) {
@@ -133,11 +131,11 @@ func (g *GitClient) Clone(ctx context.Context, clonePath string, url string, tok
 		input: ref,
 	}
 	fetchOpts := &gogit.FetchOptions{
-		RemoteName: "origin",
-		Depth:      1,
-		Filter:     packp.FilterBlobNone(),
-		Tags:       gogit.NoTags,
-		Auth:       authForToken(token),
+		RemoteName:    "origin",
+		Depth:         1,
+		Filter:        packp.FilterBlobNone(),
+		Tags:          gogit.NoTags,
+		ClientOptions: gitClientOptions(token),
 	}
 
 	switch {
@@ -278,12 +276,12 @@ func (g *GitClient) FetchCone(ctx context.Context, clonePath, url, token, ref st
 	}
 
 	err = repo.FetchContext(ctx, &gogit.FetchOptions{
-		RemoteName: "origin",
-		Depth:      1,
-		Filter:     packp.FilterBlobNone(),
-		Tags:       gogit.NoTags,
-		RefSpecs:   refSpecs,
-		Auth:       authForToken(token),
+		RemoteName:    "origin",
+		Depth:         1,
+		Filter:        packp.FilterBlobNone(),
+		Tags:          gogit.NoTags,
+		RefSpecs:      refSpecs,
+		ClientOptions: gitClientOptions(token),
 	})
 	if err := classifyFetchError(err); err != nil {
 		return fmt.Errorf("failed to fetch cone: %w", err)
@@ -594,31 +592,24 @@ func collectYAMLBlobHashes(store *memory.Storage, tree *object.Tree, prefix stri
 // git transport protocol. This allows us to do a blobless initial fetch (trees only)
 // then surgically fetch only the blobs we actually need.
 func fetchSpecificBlobs(ctx context.Context, store *memory.Storage, url string, token string, blobHashes []plumbing.Hash) error {
-	ep, err := transport.NewEndpoint(url)
+	endpoint, err := transport.ParseURL(url)
 	if err != nil {
-		return fmt.Errorf("failed to create endpoint: %w", err)
+		return fmt.Errorf("failed to parse endpoint: %w", err)
 	}
 
-	t, err := transport.Get(ep.Scheme)
-	if err != nil {
-		return fmt.Errorf("failed to get transport: %w", err)
-	}
-
-	sess, err := t.NewSession(store, ep, authForToken(token))
-	if err != nil {
-		return fmt.Errorf("failed to create session: %w", err)
-	}
-
-	conn, err := sess.Handshake(ctx, transport.UploadPackService)
+	gitClient := client.New(gitClientOptions(token)...)
+	session, err := gitClient.Handshake(ctx, &transport.Request{
+		URL:     endpoint,
+		Command: transport.UploadPackService,
+	})
 	if err != nil {
 		return fmt.Errorf("failed to handshake: %w", err)
 	}
+	defer session.Close()
 
-	err = conn.Fetch(ctx, &transport.FetchRequest{
+	err = session.Fetch(ctx, store, &transport.FetchRequest{
 		Wants: blobHashes,
 	})
-	conn.Close()
-
 	if err := classifyFetchError(err); err != nil {
 		return err
 	}
@@ -664,7 +655,7 @@ func resolveRemoteRef(repo *gogit.Repository, url string, token string, ref stri
 	}
 
 	remoteRefs, err := remote.List(&gogit.ListOptions{
-		Auth: authForToken(token),
+		ClientOptions: gitClientOptions(token),
 	})
 	if err != nil {
 		if err := classifyFetchError(err); err != nil {
@@ -741,7 +732,7 @@ func resolveFetchedTargetToCommit(store storer.EncodedObjectStorer, repo *gogit.
 	remote, err := repo.Remote("origin")
 	if err == nil {
 		remoteRefs, err := remote.List(&gogit.ListOptions{
-			Auth: authForToken(token),
+			ClientOptions: gitClientOptions(token),
 		})
 		if err == nil {
 			for _, r := range remoteRefs {
@@ -795,7 +786,7 @@ func discoverDefaultBranch(repo *gogit.Repository, token string) string {
 		return ""
 	}
 	refs, err := remote.List(&gogit.ListOptions{
-		Auth: authForToken(token),
+		ClientOptions: gitClientOptions(token),
 	})
 	if err != nil {
 		return ""

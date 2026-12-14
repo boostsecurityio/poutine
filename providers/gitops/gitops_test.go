@@ -2,6 +2,8 @@ package gitops
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -144,10 +146,26 @@ func TestListFilesEmpty(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestAuthForToken(t *testing.T) {
-	assert.Nil(t, authForToken(""))
-	auth := authForToken("mytoken")
-	assert.NotNil(t, auth)
+func TestRemoteListAuthentication(t *testing.T) {
+	for _, token := range []string{"", "test-token"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user, password, ok := r.BasicAuth()
+			assert.Equal(t, token != "", ok)
+			if token != "" {
+				assert.Equal(t, "x-access-token", user)
+				assert.Equal(t, token, password)
+			}
+			http.NotFound(w, r)
+		}))
+
+		remote := gogit.NewRemote(memory.NewStorage(), &config.RemoteConfig{
+			Name: "origin",
+			URLs: []string{server.URL},
+		})
+		_, err := remote.List(&gogit.ListOptions{ClientOptions: gitClientOptions(token)})
+		server.Close()
+		assert.ErrorIs(t, classifyFetchError(err), ErrRepoNotReachable)
+	}
 }
 
 func TestClassifyFetchError(t *testing.T) {
@@ -165,8 +183,7 @@ func TestClassifyFetchError(t *testing.T) {
 // analysis follows the actual default branch.
 func TestDiscoverDefaultBranchPrefersRemoteHEAD(t *testing.T) {
 	dir := t.TempDir()
-	remote, err := gogit.PlainInit(dir, false)
-	require.NoError(t, err)
+	remote := initTestRepository(t, dir)
 
 	writeRepoFile(t, dir, "action.yml", "name: initial\n")
 	initialCommit := commitAll(t, remote, "initial commit")
@@ -257,8 +274,7 @@ func createTestRemoteRepo(t *testing.T) (string, testRemoteRefs) {
 	t.Helper()
 
 	dir := t.TempDir()
-	repo, err := gogit.PlainInit(dir, false)
-	require.NoError(t, err)
+	repo := initTestRepository(t, dir)
 
 	writeRepoFile(t, dir, "action.yml", "name: first\n")
 	firstCommit := commitAll(t, repo, "first commit")
@@ -266,7 +282,7 @@ func createTestRemoteRepo(t *testing.T) (string, testRemoteRefs) {
 	writeRepoFile(t, dir, "action.yml", "name: release\n")
 	releaseCommit := commitAll(t, repo, "release commit")
 
-	err = repo.Storer.SetReference(plumbing.NewHashReference(plumbing.ReferenceName("refs/heads/release"), releaseCommit))
+	err := repo.Storer.SetReference(plumbing.NewHashReference(plumbing.ReferenceName("refs/heads/release"), releaseCommit))
 	require.NoError(t, err)
 
 	_, err = repo.CreateTag("v2", firstCommit, &gogit.CreateTagOptions{
@@ -282,6 +298,20 @@ func createTestRemoteRepo(t *testing.T) (string, testRemoteRefs) {
 		annotatedTagCommit: firstCommit,
 		releaseCommit:      releaseCommit,
 	}
+}
+
+func initTestRepository(t *testing.T, dir string) *gogit.Repository {
+	t.Helper()
+
+	repo, err := gogit.PlainInit(dir, false)
+	require.NoError(t, err)
+	cfg, err := repo.Config()
+	require.NoError(t, err)
+	// Fixture commits and tags must be independent of the developer's signing setup.
+	cfg.Commit.GpgSign = config.OptBoolFalse
+	cfg.Tag.GpgSign = config.OptBoolFalse
+	require.NoError(t, repo.SetConfig(cfg))
+	return repo
 }
 
 func createTestClientRepo(t *testing.T, remotePath string) *gogit.Repository {
