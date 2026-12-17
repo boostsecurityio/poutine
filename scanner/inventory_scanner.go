@@ -42,7 +42,7 @@ func (s *InventoryScanner) Run(pkgInsights *models.PackageInsights) error {
 		if info.IsDir() {
 			return nil
 		}
-		relativePath, err := filepath.Rel(s.Path, filePath)
+		relativePath, err := relativeSlashPath(s.Path, filePath)
 		if err != nil {
 			log.Error().Err(err).Msg("error getting relative path")
 			return err
@@ -57,4 +57,14 @@ func (s *InventoryScanner) Run(pkgInsights *models.PackageInsights) error {
 		}
 		return nil
 	})
+}
+
+// relativeSlashPath returns filePath relative to root with forward slashes, so
+// the parser match patterns and reported paths are the same on every OS.
+func relativeSlashPath(root string, filePath string) (string, error) {
+	rel, err := filepath.Rel(root, filePath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.ToSlash(rel), nil
 }
