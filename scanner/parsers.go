@@ -39,7 +39,7 @@ func (p *GithubActionsMetadataParser) MatchPattern() *regexp.Regexp {
 }
 
 func (p *GithubActionsMetadataParser) Parse(filePath string, scanningPath string, pkgInsights *models.PackageInsights) error {
-	relPath, err := filepath.Rel(scanningPath, filePath)
+	relPath, err := relativeSlashPath(scanningPath, filePath)
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (p *GithubActionWorkflowParser) MatchPattern() *regexp.Regexp {
 }
 
 func (p *GithubActionWorkflowParser) Parse(filePath string, scanningPath string, pkgInsights *models.PackageInsights) error {
-	relPath, err := filepath.Rel(scanningPath, filePath)
+	relPath, err := relativeSlashPath(scanningPath, filePath)
 	if err != nil {
 		return err
 	}
@@ -146,7 +146,7 @@ func (p *AzurePipelinesParser) MatchPattern() *regexp.Regexp {
 }
 
 func (p *AzurePipelinesParser) Parse(filePath string, scanningPath string, pkgInsights *models.PackageInsights) error {
-	relPath, err := filepath.Rel(scanningPath, filePath)
+	relPath, err := relativeSlashPath(scanningPath, filePath)
 	if err != nil {
 		return err
 	}
@@ -266,7 +266,7 @@ func (p *PipelineAsCodeTektonParser) MatchPattern() *regexp.Regexp {
 }
 
 func (p *PipelineAsCodeTektonParser) Parse(filePath string, scanningPath string, pkgInsights *models.PackageInsights) error {
-	relPath, err := filepath.Rel(scanningPath, filePath)
+	relPath, err := relativeSlashPath(scanningPath, filePath)
 	if err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/boostsecurityio/poutine/models"
@@ -264,4 +265,15 @@ func TestPipelineAsCodeTekton(t *testing.T) {
 	}
 	assert.Equal(t, expectedPipeline.Metadata, pipelines[0].Metadata)
 	assert.Equal(t, expectedPipeline.Spec.PipelineSpec.Tasks[1].TaskSpec.Steps[0], pipelines[0].Spec.PipelineSpec.Tasks[1].TaskSpec.Steps[0])
+}
+
+func TestRelativeSlashPath(t *testing.T) {
+	root := filepath.Join("repo", "root")
+	file := filepath.Join(root, ".github", "workflows", "ci.yml")
+
+	rel, err := relativeSlashPath(root, file)
+
+	require.NoError(t, err)
+	assert.Equal(t, ".github/workflows/ci.yml", rel)
+	assert.True(t, githubWorkflowPattern.MatchString(rel))
 }
