@@ -26,8 +26,14 @@ always_true(cond) if {
 	not endswith(cond, "}}")
 } else if {
 	contains(cond, "${{")
-	count(split(cond, "${{")) > 2
+	count(split(without_strings(cond), "${{")) > 2
+} else if {
+	contains(cond, "${{")
+	count(split(without_strings(cond), "}}")) > 2
 }
+
+# The runner ignores `${{` and `}}` inside the quoted strings of an expression.
+without_strings(cond) := regex.replace(cond, `'[^']*'`, "''")
 
 if_conditions[pkg.purl] contains {
 	"path": workflow.path,
