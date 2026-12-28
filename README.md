@@ -77,7 +77,7 @@ Add `poutine` to your `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/boostsecurityio/poutine
-    rev: v1.1.4  # Use the latest version
+    rev: v1.1.7  # Use the latest version
     hooks:
       - id: poutine
 ```
