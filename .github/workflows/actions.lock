@@ -6,15 +6,15 @@ workflows:
     '.github/workflows/build_test.yml':
         - 'actions/checkout@v6.0.2'
         - 'actions/setup-go@v6.4.0'
-        - 'step-security/harden-runner@v2.16.0'
+        - 'step-security/harden-runner@v2.24.1'
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v6.0.2'
         - 'github/codeql-action@v4.35.3'
-        - 'step-security/harden-runner@v2.16.0'
+        - 'step-security/harden-runner@v2.24.1'
     '.github/workflows/dependency-review.yml':
         - 'actions/checkout@v6.0.2'
         - 'actions/dependency-review-action@v4.8.0'
-        - 'step-security/harden-runner@v2.16.0'
+        - 'step-security/harden-runner@v2.24.1'
     '.github/workflows/deploy-github-pages.yml':
         - 'actions/checkout@v6.0.2'
         - 'actions/configure-pages@v6.0.0'
@@ -28,19 +28,19 @@ workflows:
         - 'actions/checkout@v6.0.2'
         - 'boostsecurityio/poutine-action@main'
         - 'github/codeql-action@v4.35.3'
-        - 'step-security/harden-runner@v2.16.0'
+        - 'step-security/harden-runner@v2.24.1'
     '.github/workflows/release.yml':
         - 'actions/checkout@v6.0.2'
         - 'actions/setup-go@v6.4.0'
         - 'goreleaser/goreleaser-action@v7.2.1'
         - 'sigstore/cosign-installer@v4.1.1'
-        - 'step-security/harden-runner@v2.16.0'
+        - 'step-security/harden-runner@v2.24.1'
     '.github/workflows/scorecards.yml':
         - 'actions/checkout@v6.0.2'
         - 'actions/upload-artifact@v7.0.1'
         - 'github/codeql-action@v4.35.3'
         - 'ossf/scorecard-action@v2.4.3'
-        - 'step-security/harden-runner@v2.16.0'
+        - 'step-security/harden-runner@v2.24.1'
 dependencies:
     'actions/checkout@v6.0.2':
         ref: 'v6.0.2'
@@ -114,8 +114,8 @@ dependencies:
         commit: 'sha1-cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003'
         owner_id: 71096353
         repo_id: 351211695
-    'step-security/harden-runner@v2.16.0':
-        ref: 'v2.16.0'
-        commit: 'sha1-fa2e9d605c4eeb9fcad4c99c224cee0c6c7f3594'
+    'step-security/harden-runner@v2.24.1':
+        ref: 'v2.24.1'
+        commit: 'sha1-2729a7c62761011636927c1fdd6ae297c79cf96c'
         owner_id: 88700172
         repo_id: 422287306
