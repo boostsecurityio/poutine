@@ -32,7 +32,7 @@ workflows:
     '.github/workflows/release.yml':
         - 'actions/checkout@v6.0.2'
         - 'actions/setup-go@v6.4.0'
-        - 'goreleaser/goreleaser-action@v7.2.1'
+        - 'goreleaser/goreleaser-action@v7.3.0'
         - 'sigstore/cosign-installer@v4.1.1'
         - 'step-security/harden-runner@v2.16.0'
     '.github/workflows/scorecards.yml':
@@ -99,9 +99,9 @@ dependencies:
         commit: 'sha1-4afd733a84b1f43292c63897423277bb7f4313a9'
         owner_id: 35628013
         repo_id: 232539879
-    'goreleaser/goreleaser-action@v7.2.1':
-        ref: 'v7.2.1'
-        commit: 'sha1-1a80836c5c9d9e5755a25cb59ec6f45a3b5f41a8'
+    'goreleaser/goreleaser-action@v7.3.0':
+        ref: 'v7.3.0'
+        commit: 'sha1-a4f02ab5355a589de60d917a659ce617ed19b3de'
         owner_id: 24697112
         repo_id: 209873006
     'ossf/scorecard-action@v2.4.3':
