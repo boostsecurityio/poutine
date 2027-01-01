@@ -39,7 +39,7 @@ workflows:
         - 'actions/checkout@v6.0.2'
         - 'actions/upload-artifact@v7.0.1'
         - 'github/codeql-action@v4.35.3'
-        - 'ossf/scorecard-action@v2.4.3'
+        - 'ossf/scorecard-action@v2.6.0'
         - 'step-security/harden-runner@v2.16.0'
 dependencies:
     'actions/checkout@v6.0.2':
@@ -104,9 +104,9 @@ dependencies:
         commit: 'sha1-1a80836c5c9d9e5755a25cb59ec6f45a3b5f41a8'
         owner_id: 24697112
         repo_id: 209873006
-    'ossf/scorecard-action@v2.4.3':
-        ref: 'v2.4.3'
-        commit: 'sha1-4eaacf0543bb3f2c246792bd56e8cdeffafb205a'
+    'ossf/scorecard-action@v2.6.0':
+        ref: 'v2.6.0'
+        commit: 'sha1-23f22cd43608bae7a1f1fa2603d7314dee9538a5'
         owner_id: 67707773
         repo_id: 421101922
     'sigstore/cosign-installer@v4.1.1':
